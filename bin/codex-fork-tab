@@ -3,11 +3,13 @@
 set -euo pipefail
 
 readonly PROGRAM_NAME='codex-fork-tab'
+readonly VERSION='0.3.0'
 readonly UUID_PATTERN='^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$'
 
 thread_id="${CODEX_THREAD_ID:-}"
 working_directory="${PWD}"
 terminal_name='auto'
+launch_surface='tab'
 
 fail() {
   printf '%s: %s\n' "${PROGRAM_NAME}" "$*" >&2
@@ -23,7 +25,8 @@ Open an exact fork of the active Codex CLI chat in a new terminal tab.
 Options:
   --thread-id UUID       Fork this Codex thread (default: $CODEX_THREAD_ID)
   -C, --cd DIRECTORY     Start the fork in this directory (default: $PWD)
-  --terminal TERMINAL    auto, vscode, or iterm (default: auto)
+  --terminal TERMINAL    auto, vscode, iterm, or terminal (default: auto)
+  -V, --version          Show the version
   -h, --help             Show this help
 
 Environment:
@@ -58,6 +61,10 @@ parse_args() {
         usage
         exit 0
         ;;
+      -V|--version)
+        printf '%s %s\n' "${PROGRAM_NAME}" "${VERSION}"
+        exit 0
+        ;;
       *)
         fail "unknown option: $1"
         ;;
@@ -80,15 +87,16 @@ normalize_context() {
     case "${TERM_PROGRAM:-}" in
       vscode) terminal_name='vscode' ;;
       iTerm.app|iTerm2) terminal_name='iterm' ;;
+      Apple_Terminal) terminal_name='terminal' ;;
       *)
-        fail "unsupported terminal: ${TERM_PROGRAM:-unknown}; pass --terminal vscode or --terminal iterm"
+        fail "unsupported terminal: ${TERM_PROGRAM:-unknown}; pass --terminal vscode, iterm, or terminal"
         ;;
     esac
   fi
 
   case "${terminal_name}" in
-    vscode|iterm) ;;
-    *) fail "unsupported terminal: ${terminal_name}; expected vscode or iterm" ;;
+    vscode|iterm|terminal) ;;
+    *) fail "unsupported terminal: ${terminal_name}; expected vscode, iterm, or terminal" ;;
   esac
 }
 
@@ -171,10 +179,13 @@ resolve_install_root() {
   cd "${script_dir}/.." && pwd -P
 }
 
-fork_in_iterm() {
+fork_with_applescript_adapter() {
+  local adapter_name="$1"
+  local terminal_label="$2"
   local codex_executable="${CODEX_FORK_TAB_CODEX_BIN:-}"
   local lib_directory="${CODEX_FORK_TAB_LIB_DIR:-}"
   local launcher_script
+  local adapter_result
 
   require_command osascript
   if [[ -z "${codex_executable}" ]]; then
@@ -187,11 +198,19 @@ fork_in_iterm() {
   if [[ -z "${lib_directory}" ]]; then
     lib_directory="$(resolve_install_root)/lib/codex-fork-tab"
   fi
-  launcher_script="${lib_directory}/iterm.applescript"
-  [[ -f "${launcher_script}" ]] || fail "iTerm2 adapter not found: ${launcher_script}"
+  launcher_script="${lib_directory}/${adapter_name}.applescript"
+  [[ -f "${launcher_script}" ]] || fail "${terminal_label} adapter not found: ${launcher_script}"
 
-  osascript "${launcher_script}" "${thread_id}" "${working_directory}" "${codex_executable}" >/dev/null
+  if ! adapter_result="$(osascript "${launcher_script}" "${thread_id}" "${working_directory}" "${codex_executable}")"; then
+    fail "${terminal_label} could not open the fork tab; review the AppleScript error above"
+  fi
+  if [[ "${adapter_result}" == 'window' ]]; then
+    launch_surface='window'
+  fi
 }
+
+fork_in_iterm() { fork_with_applescript_adapter 'iterm' 'iTerm2'; }
+fork_in_terminal() { fork_with_applescript_adapter 'terminal' 'Terminal.app'; }
 
 main() {
   parse_args "$@"
@@ -200,9 +219,10 @@ main() {
   case "${terminal_name}" in
     vscode) fork_in_vscode ;;
     iterm) fork_in_iterm ;;
+    terminal) fork_in_terminal ;;
   esac
 
-  printf 'Opened Codex fork %s in a new %s tab.\n' "${thread_id}" "${terminal_name}"
+  printf 'Opened Codex fork %s in a new %s %s.\n' "${thread_id}" "${terminal_name}" "${launch_surface}"
 }
 
 main "$@"

@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 WIDTH, HEIGHT = 1200, 675
 FPS = 12
-DURATION = 8.5
+DURATION = 11.0
 ROOT = Path(__file__).resolve().parent
 FRAMES = ROOT / "frames"
 
@@ -115,7 +115,7 @@ def draw_frame(index: int) -> Image.Image:
     if t >= 3.12:
         progress = ease((t - 3.12) / 0.35)
         fade(draw, (x, y + 173), "✓", ACCENT, MONO, progress)
-        fade(draw, (x + 29, y + 173), "Opened an exact fork in a new VS Code tab", TEXT, MONO, progress)
+        fade(draw, (x + 29, y + 173), "Opened an exact fork in a new terminal tab", TEXT, MONO, progress)
 
     # Fork terminal takes over the content area after its tab opens.
     fork_content = ease((t - 4.18) / 0.5)
@@ -137,23 +137,27 @@ def draw_frame(index: int) -> Image.Image:
         fade(draw, (x + 29, y + 164), fork_prompt[:visible], TEXT, MONO, a)
 
     # Closing message.
-    outro = ease((t - 6.25) / 0.55)
+    outro = ease((t - 6.45) / 0.55)
     if outro > 0:
-        rounded(draw, (171, 536, 1029, 642), 17, "#151922", "#303746", 1)
-        fade(draw, (218, 557), "Same context.", TEXT, HERO, outro)
-        fade(draw, (442, 557), "New direction.", ACCENT, HERO, outro)
-        fade(draw, (695, 557), "Original stays open.", TEXT, HERO, outro)
-        fade(draw, (426, 607), "github.com/theelgreco/codex-fork-tab", MUTED, UI_SMALL, outro)
+        rounded(draw, (282, 470, 918, 555), 18, "#151a22", "#315946", 1)
+        draw.ellipse((309, 493, 345, 529), fill="#1d3b30", outline="#3a8064", width=1)
+        draw.line((320, 510, 335, 510), fill=ACCENT, width=2)
+        draw.line((330, 503, 337, 510, 330, 517), fill=ACCENT, width=2)
+        fade(draw, (365, 485), "Fork ready", ACCENT, TITLE, outro)
+        fade(draw, (365, 520), "Same context  ·  New direction  ·  Original stays open", TEXT, UI_SMALL, outro)
+        fade(draw, (426, 610), "github.com/theelgreco/codex-fork-tab", MUTED, UI_SMALL, outro)
 
     return image.convert("RGB")
 
 
 def main() -> None:
     FRAMES.mkdir(parents=True, exist_ok=True)
+    for existing_frame in FRAMES.glob("frame-*.png"):
+        existing_frame.unlink()
     frame_count = math.ceil(DURATION * FPS)
     for index in range(frame_count):
         draw_frame(index).save(FRAMES / f"frame-{index:04d}.png", optimize=True)
-    draw_frame(int(6.9 * FPS)).save(ROOT / "preview.png", optimize=True)
+    draw_frame(int(8.5 * FPS)).save(ROOT / "preview.png", optimize=True)
     print(f"Rendered {frame_count} frames to {FRAMES}")
 
 

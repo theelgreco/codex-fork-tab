@@ -6,9 +6,11 @@ Open an exact fork of your active Codex CLI chat in a new terminal tab—without
 
 Codex can already fork chats. `codex-fork-tab` adds the missing parallel workflow: the source stays open in one tab while the fork starts beside it with the same history and working directory.
 
+Currently works with VS Code, Terminal.app, and iTerm2—with more terminal integrations being considered.
+
 ## Install
 
-Requirements: macOS, [Codex CLI](https://github.com/openai/codex), and either VS Code or iTerm2.
+Requirements: macOS, [Codex CLI](https://github.com/openai/codex), and VS Code, Terminal.app, or iTerm2.
 
 ```bash
 git clone https://github.com/theelgreco/codex-fork-tab.git
@@ -16,15 +18,24 @@ cd codex-fork-tab
 ./install.sh
 ```
 
-For VS Code, reload the window and open a new integrated terminal after installation. iTerm2 needs no companion extension.
+For VS Code, reload the window and open a new integrated terminal after installation. Terminal.app requires one-time macOS Accessibility permission so the adapter can invoke **New Tab** and paste the fork command. iTerm2 needs no additional setup.
 
 The installer adds:
 
 - `codex-fork-tab` under `~/.local/bin`
 - the `$fork-tab` Codex skill under `~/.codex/skills`
 - the authenticated VS Code companion extension, when the `code` command is available
+- adapters for Terminal.app and iTerm2
 
-Use `./install.sh --help` to select a different prefix or skip optional components.
+Install only the integrations you use with `--components`. The command-line helper is always installed:
+
+```bash
+./install.sh --components vscode,skill
+./install.sh --components terminal,skill
+./install.sh --components iterm,skill
+```
+
+Use `./install.sh --help` to select a different prefix or combine components.
 
 ## Use
 
@@ -50,6 +61,7 @@ codex fork <thread-id> -C <working-directory>
 ```
 
 - **iTerm2:** an AppleScript adapter creates a new tab and starts the fork.
+- **Terminal.app:** an AppleScript adapter invokes the native New Tab command and starts the fork. macOS requires one-time Accessibility permission for this UI automation.
 - **VS Code:** a loopback-only bridge asks the owning VS Code window to create an integrated terminal.
 
 The VS Code bridge uses a fresh 256-bit bearer token for each activation, stores connection details with owner-only permissions, validates all request fields, limits request size, and deduplicates retries.
@@ -59,6 +71,7 @@ The VS Code bridge uses a fresh 256-bit bearer token for each activation, stores
 | Environment | Status |
 | --- | --- |
 | VS Code integrated terminal on macOS | Supported |
+| Terminal.app on macOS | Supported (one-time Accessibility permission) |
 | iTerm2 on macOS | Supported |
 | Other terminal emulators | Not yet supported |
 | Linux and Windows | Not yet supported |

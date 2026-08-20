@@ -16,11 +16,13 @@ done
 
 command_path="${install_prefix}/bin/codex-fork-tab"
 adapter_path="${install_prefix}/lib/codex-fork-tab/iterm.applescript"
+terminal_adapter_path="${install_prefix}/lib/codex-fork-tab/terminal.applescript"
 skill_file="${skill_root}/fork-tab/SKILL.md"
 skill_metadata="${skill_root}/fork-tab/agents/openai.yaml"
 
 [[ ! -f "${command_path}" ]] || rm "${command_path}"
 [[ ! -f "${adapter_path}" ]] || rm "${adapter_path}"
+[[ ! -f "${terminal_adapter_path}" ]] || rm "${terminal_adapter_path}"
 [[ ! -f "${skill_file}" ]] || rm "${skill_file}"
 [[ ! -f "${skill_metadata}" ]] || rm "${skill_metadata}"
 rmdir "${install_prefix}/lib/codex-fork-tab" 2>/dev/null || true

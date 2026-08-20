@@ -26,6 +26,12 @@ test('prints help without requiring a Codex context', () => {
   assert.match(result.stdout, /Open an exact fork/);
 });
 
+test('prints the release version', () => {
+  const result = run(['--version']);
+  assert.equal(result.status, 0);
+  assert.equal(result.stdout.trim(), 'codex-fork-tab 0.3.0');
+});
+
 test('rejects a missing thread ID', () => {
   const result = run(['--terminal', 'vscode']);
   assert.equal(result.status, 1);
@@ -76,18 +82,44 @@ test('passes positional arguments to the iTerm adapter', () => {
   const invocation = fs.readFileSync(osascriptLog, 'utf8');
   assert.match(invocation, new RegExp(threadId));
   assert.match(invocation, new RegExp(temporaryDirectory.replaceAll('/', '\\/')));
+  assert.doesNotMatch(fs.readFileSync(path.join(projectRoot, 'lib', 'iterm.applescript'), 'utf8'), /&& exec/);
 });
 
-test('installer and uninstaller work in isolated directories', () => {
+test('detects native Terminal.app and invokes its adapter', () => {
+  const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-fork-tab-terminal-'));
+  const mockBin = path.join(temporaryDirectory, 'bin');
+  const adapterDirectory = path.join(temporaryDirectory, 'lib');
+  const osascriptLog = path.join(temporaryDirectory, 'osascript.log');
+  fs.mkdirSync(mockBin);
+  fs.mkdirSync(adapterDirectory);
+  fs.writeFileSync(path.join(adapterDirectory, 'terminal.applescript'), '-- mock\n');
+  executable(path.join(mockBin, 'codex'), '#!/bin/sh\nexit 0\n');
+  executable(path.join(mockBin, 'osascript'), '#!/bin/sh\nprintf "%s\\n" "$@" > "$OSASCRIPT_LOG"\nprintf "%s\\n" "window"\n');
+
+  const result = run(['--thread-id', threadId, '--cd', temporaryDirectory], {
+    PATH: `${mockBin}:${process.env.PATH}`,
+    TERM_PROGRAM: 'Apple_Terminal',
+    OSASCRIPT_LOG: osascriptLog,
+    CODEX_FORK_TAB_LIB_DIR: adapterDirectory,
+  });
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(fs.readFileSync(osascriptLog, 'utf8'), /terminal\.applescript/);
+  assert.match(result.stdout, /new terminal window/);
+});
+
+test('installer selects only requested components and uninstaller cleans them up', () => {
   const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-fork-tab-install-'));
   const prefix = path.join(temporaryDirectory, 'prefix');
   const skillRoot = path.join(temporaryDirectory, 'skills');
-  const install = spawnSync('bash', [path.join(projectRoot, 'install.sh'), '--prefix', prefix, '--skill-root', skillRoot, '--skip-vscode'], {
+  const install = spawnSync('bash', [path.join(projectRoot, 'install.sh'), '--prefix', prefix, '--skill-root', skillRoot, '--components', 'terminal,skill'], {
     cwd: projectRoot,
     encoding: 'utf8',
   });
   assert.equal(install.status, 0, install.stderr);
   assert.equal(fs.statSync(path.join(prefix, 'bin', 'codex-fork-tab')).mode & 0o111, 0o111);
+  assert.ok(fs.existsSync(path.join(prefix, 'lib', 'codex-fork-tab', 'terminal.applescript')));
+  assert.equal(fs.existsSync(path.join(prefix, 'lib', 'codex-fork-tab', 'iterm.applescript')), false);
   assert.ok(fs.existsSync(path.join(skillRoot, 'fork-tab', 'SKILL.md')));
 
   const uninstall = spawnSync('bash', [path.join(projectRoot, 'uninstall.sh'), '--prefix', prefix, '--skill-root', skillRoot, '--skip-vscode'], {

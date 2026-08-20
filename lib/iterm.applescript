@@ -4,15 +4,18 @@ on run argv
   set threadId to item 1 of argv
   set workingDirectory to item 2 of argv
   set codexExecutable to item 3 of argv
-  set forkCommand to "cd " & quoted form of workingDirectory & " && exec " & quoted form of codexExecutable & " fork " & quoted form of threadId & " -C " & quoted form of workingDirectory
+  set forkInvocation to quoted form of codexExecutable & " fork " & quoted form of threadId & " -C " & quoted form of workingDirectory
+  set forkCommand to "cd " & quoted form of workingDirectory & " && " & forkInvocation & "; status=$?; if [ $status -ne 0 ]; then printf '\\n\\033[31mcodex-fork-tab: fork failed (exit %s)\\033[0m\\n' \"$status\"; printf 'Press Return to close this tab… '; read -r _; fi; exit $status"
 
   tell application "iTerm2"
     activate
     if (count of windows) is 0 then
-      create window with default profile command forkCommand
+      set newWindow to create window with default profile
+      tell current session of newWindow to write text forkCommand
     else
       tell current window
-        create tab with default profile command forkCommand
+        set newTab to create tab with default profile
+        tell current session of newTab to write text forkCommand
       end tell
     end if
   end tell

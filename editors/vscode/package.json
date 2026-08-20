@@ -1,8 +1,8 @@
 {
   "name": "codex-fork-tab",
   "displayName": "Codex Fork Tab",
-  "description": "Opens an exact fork of the active Codex CLI chat in a new integrated terminal.",
-  "version": "0.2.0",
+  "description": "VS Code integration for opening an exact fork of the active Codex CLI chat in a new terminal.",
+  "version": "0.3.0",
   "publisher": "stelioskakoliris",
   "license": "MIT",
   "repository": {
