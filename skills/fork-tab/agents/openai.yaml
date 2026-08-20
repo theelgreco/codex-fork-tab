@@ -1,0 +1,4 @@
+interface:
+  display_name: "Fork Tab"
+  short_description: "Fork the active Codex chat into a new terminal"
+  default_prompt: "Use $fork-tab to open an exact fork of this Codex chat in a new terminal tab."

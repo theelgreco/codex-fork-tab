@@ -1,0 +1,56 @@
+{
+  "name": "codex-fork-tab",
+  "displayName": "Codex Fork Tab",
+  "description": "Opens an exact fork of the active Codex CLI chat in a new integrated terminal.",
+  "version": "0.2.0",
+  "publisher": "stelioskakoliris",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/theelgreco/codex-fork-tab.git"
+  },
+  "homepage": "https://github.com/theelgreco/codex-fork-tab#readme",
+  "bugs": {
+    "url": "https://github.com/theelgreco/codex-fork-tab/issues"
+  },
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "codex",
+    "openai",
+    "terminal",
+    "fork"
+  ],
+  "extensionKind": [
+    "workspace",
+    "ui"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "Codex Fork Tab",
+      "properties": {
+        "codexForkTab.codexPath": {
+          "type": "string",
+          "default": "codex",
+          "description": "Path to the Codex CLI executable opened in fork terminals."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "check": "node --check extension.js && node --check bridge.js",
+    "test": "node --test test/*.test.js",
+    "package": "vsce package --out ../../dist/codex-fork-tab.vsix"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^3.6.2"
+  }
+}

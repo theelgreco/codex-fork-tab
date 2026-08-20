@@ -1,0 +1,27 @@
+name: Bug report
+description: Report a reproducible problem with codex-fork-tab
+title: "[bug] "
+body:
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: Include the expected and actual behavior.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Codex version
+      placeholder: codex-cli 0.148.0
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Terminal and operating system
+      placeholder: VS Code 1.131 on macOS 26
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Reproduction steps
+    validations:
+      required: true

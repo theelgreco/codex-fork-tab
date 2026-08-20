@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+readonly PROGRAM_NAME='codex-fork-tab'
+readonly UUID_PATTERN='^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$'
+
+thread_id="${CODEX_THREAD_ID:-}"
+working_directory="${PWD}"
+terminal_name='auto'
+
+fail() {
+  printf '%s: %s\n' "${PROGRAM_NAME}" "$*" >&2
+  exit 1
+}
+
+usage() {
+  cat <<'EOF'
+Usage: codex-fork-tab [OPTIONS]
+
+Open an exact fork of the active Codex CLI chat in a new terminal tab.
+
+Options:
+  --thread-id UUID       Fork this Codex thread (default: $CODEX_THREAD_ID)
+  -C, --cd DIRECTORY     Start the fork in this directory (default: $PWD)
+  --terminal TERMINAL    auto, vscode, or iterm (default: auto)
+  -h, --help             Show this help
+
+Environment:
+  CODEX_FORK_TAB_CODEX_BIN   Codex executable to launch (default: codex)
+  CODEX_FORK_TAB_LIB_DIR     Adapter directory override (mainly for testing)
+EOF
+}
+
+require_command() {
+  command -v "$1" >/dev/null 2>&1 || fail "required command not found: $1"
+}
+
+parse_args() {
+  while (($#)); do
+    case "$1" in
+      --thread-id)
+        (($# >= 2)) || fail '--thread-id requires a value'
+        thread_id="$2"
+        shift 2
+        ;;
+      -C|--cd)
+        (($# >= 2)) || fail "$1 requires a value"
+        working_directory="$2"
+        shift 2
+        ;;
+      --terminal)
+        (($# >= 2)) || fail '--terminal requires a value'
+        terminal_name="$2"
+        shift 2
+        ;;
+      -h|--help)
+        usage
+        exit 0
+        ;;
+      *)
+        fail "unknown option: $1"
+        ;;
+    esac
+  done
+}
+
+normalize_context() {
+  [[ "${thread_id}" =~ ${UUID_PATTERN} ]] || {
+    if [[ -z "${thread_id}" ]]; then
+      fail 'CODEX_THREAD_ID is unavailable; run this from an active Codex CLI chat or pass --thread-id'
+    fi
+    fail 'thread ID is not a valid UUID'
+  }
+
+  [[ -d "${working_directory}" ]] || fail "working directory does not exist: ${working_directory}"
+  working_directory="$(cd "${working_directory}" && pwd -P)"
+
+  if [[ "${terminal_name}" == 'auto' ]]; then
+    case "${TERM_PROGRAM:-}" in
+      vscode) terminal_name='vscode' ;;
+      iTerm.app|iTerm2) terminal_name='iterm' ;;
+      *)
+        fail "unsupported terminal: ${TERM_PROGRAM:-unknown}; pass --terminal vscode or --terminal iterm"
+        ;;
+    esac
+  fi
+
+  case "${terminal_name}" in
+    vscode|iterm) ;;
+    *) fail "unsupported terminal: ${terminal_name}; expected vscode or iterm" ;;
+  esac
+}
+
+new_request_id() {
+  if command -v uuidgen >/dev/null 2>&1; then
+    uuidgen | tr '[:upper:]' '[:lower:]'
+    return
+  fi
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c 'import uuid; print(uuid.uuid4())'
+    return
+  fi
+  fail 'uuidgen or python3 is required to contact the VS Code bridge'
+}
+
+valid_bridge_url() {
+  local url="$1"
+  [[ "${url}" =~ ^http://127\.0\.0\.1:([0-9]{1,5})$ ]] || return 1
+  local port="${BASH_REMATCH[1]}"
+  ((10#${port} >= 1 && 10#${port} <= 65535))
+}
+
+fork_in_vscode() {
+  local env_url="${CODEX_FORK_VSCODE_BRIDGE_URL:-}"
+  local env_token="${CODEX_FORK_VSCODE_BRIDGE_TOKEN:-}"
+  local bridge_file="${CODEX_FORK_VSCODE_BRIDGE_FILE:-}"
+  local bridge_url=''
+  local bridge_token=''
+  local request_id
+
+  require_command curl
+  request_id="$(new_request_id)"
+
+  send_request() {
+    local url="$1"
+    local token="$2"
+    valid_bridge_url "${url}" || return 1
+    [[ "${token}" =~ ^[0-9a-f]{64}$ ]] || return 1
+
+    curl \
+      --silent \
+      --show-error \
+      --fail \
+      --max-time 3 \
+      --request POST \
+      --header "Authorization: Bearer ${token}" \
+      --header 'Content-Type: application/x-www-form-urlencoded' \
+      --data-urlencode "thread_id=${thread_id}" \
+      --data-urlencode "cwd=${working_directory}" \
+      --data-urlencode "request_id=${request_id}" \
+      "${url}/fork" \
+      >/dev/null 2>&1
+  }
+
+  if [[ -n "${bridge_file}" && -r "${bridge_file}" ]]; then
+    local key value
+    while IFS='=' read -r key value; do
+      case "${key}" in
+        url) bridge_url="${value}" ;;
+        token) bridge_token="${value}" ;;
+      esac
+    done < "${bridge_file}"
+
+    if send_request "${bridge_url}" "${bridge_token}"; then
+      return
+    fi
+  fi
+
+  if send_request "${env_url}" "${env_token}"; then
+    return
+  fi
+
+  fail 'VS Code bridge is unavailable; reload the VS Code window, open a new terminal, and try again'
+}
+
+resolve_install_root() {
+  local script_path="${BASH_SOURCE[0]}"
+  local script_dir
+  script_dir="$(cd "$(dirname "${script_path}")" && pwd -P)"
+  cd "${script_dir}/.." && pwd -P
+}
+
+fork_in_iterm() {
+  local codex_executable="${CODEX_FORK_TAB_CODEX_BIN:-}"
+  local lib_directory="${CODEX_FORK_TAB_LIB_DIR:-}"
+  local launcher_script
+
+  require_command osascript
+  if [[ -z "${codex_executable}" ]]; then
+    codex_executable="$(command -v codex)" || fail 'codex executable not found'
+  elif [[ "${codex_executable}" != */* ]]; then
+    codex_executable="$(command -v "${codex_executable}")" || fail "Codex executable not found: ${codex_executable}"
+  fi
+  [[ -x "${codex_executable}" ]] || fail "Codex executable is not executable: ${codex_executable}"
+
+  if [[ -z "${lib_directory}" ]]; then
+    lib_directory="$(resolve_install_root)/lib/codex-fork-tab"
+  fi
+  launcher_script="${lib_directory}/iterm.applescript"
+  [[ -f "${launcher_script}" ]] || fail "iTerm2 adapter not found: ${launcher_script}"
+
+  osascript "${launcher_script}" "${thread_id}" "${working_directory}" "${codex_executable}" >/dev/null
+}
+
+main() {
+  parse_args "$@"
+  normalize_context
+
+  case "${terminal_name}" in
+    vscode) fork_in_vscode ;;
+    iterm) fork_in_iterm ;;
+  esac
+
+  printf 'Opened Codex fork %s in a new %s tab.\n' "${thread_id}" "${terminal_name}"
+}
+
+main "$@"
