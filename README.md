@@ -6,7 +6,7 @@ Open an exact fork of your active Codex CLI chat in a new terminal tab—without
 
 Codex can already fork chats. `codex-fork-tab` adds the missing parallel workflow: the source stays open in one tab while the fork starts beside it with the same history and working directory.
 
-Currently works with VS Code, Terminal.app, and iTerm2—with more terminal integrations being considered.
+Currently supports VS Code, Terminal, and iTerm2.
 
 ## Install
 
